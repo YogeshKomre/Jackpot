@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lucky Jackpot</title>
+<style>
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: Arial, sans-serif;
+  background: linear-gradient(135deg, #0b1430, #0a1b3a, #061228);
+  color: #fff;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  overflow: hidden;
+}
+.panel {
+  position: relative;
+  z-index: 10;
+  background: rgba(255,255,255,0.05);
+  border: 3px solid #031b4a;
+  border-radius: 15px;
+  padding: 2rem;
+  text-align: center;
+  width: 90%;
+  max-width: 800px;
+  min-width: 300px;
+  box-sizing: border-box;
+}
+h2 { font-size: 2rem; margin-bottom: 1rem; }
+input[type=text] { padding: 0.8rem; width: 80%; border-radius: 8px; border: none; margin-bottom: 1rem; font-size: 1rem; }
+button { padding: 0.8rem 1.5rem; border-radius: 8px; border: none; cursor: pointer; font-weight: bold; font-size: 1rem; margin: 0.3rem; }
+.jackpot-board { display: flex; justify-content: center; margin-top: 1rem; flex-wrap: wrap; gap: 1rem; }
+.reel { width: 25vw; max-width: 180px; height: 25vw; max-height: 180px; min-width: 90px; min-height: 90px; background: #fff; color: #031b4a; border: 3px solid #031b4a; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 1rem; flex-direction: column; }
+.result { margin-top: 1rem; background: rgba(255,255,255,0.1); padding: 1rem; border-radius: 8px; font-size: 1rem; word-wrap: break-word; }
+
+@media (min-width: 1200px) {
+  h2 { font-size: 3rem; }
+  input[type=text] { font-size: 1.2rem; padding: 1rem; width: 60%; }
+  button { font-size: 1.2rem; padding: 1rem 2rem; }
+  .reel { font-size: 1.2rem; max-width: 220px; max-height: 220px; }
+}
+@media (max-width: 600px) {
+  h2 { font-size: 1.5rem; }
+  input[type=text] { font-size: 0.9rem; width: 90%; }
+  button { font-size: 0.9rem; padding: 0.6rem 1rem; }
+  .reel { font-size: 0.9rem; }
+}
+
+/* Neon circle animation */
+#neon-bg { display: none; position: fixed; inset:0; z-index:1; pointer-events:none; }
+.neon-circle { position: absolute; width: 200px; height: 200px; border-radius: 50%; border: 3px solid #ff00ff; opacity: 0.4; transform: scale(0.5); animation: pulse 2.5s infinite ease-in-out alternate; }
+.neon-circle:nth-child(2) { border-color: #00ffff; animation-delay: 0.5s; }
+.neon-circle:nth-child(3) { border-color: #ff00ff; animation-delay: 1s; }
+@keyframes pulse { 0% { transform: scale(0.5); opacity: 0.3; } 50% { transform: scale(1.1); opacity: 0.6; } 100% { transform: scale(0.9); opacity: 0.4; } }
+</style>
+</head>
+<body>
+<div id="neon-bg">
+  <div class="neon-circle" style="top:20%;left:30%;"></div>
+  <div class="neon-circle" style="top:50%;left:70%;"></div>
+  <div class="neon-circle" style="top:70%;left:40%;"></div>
+</div>
+
+<div class="panel">
+<h2>🎰 Lucky Jackpot</h2>
+<div id="screen1">
+<input type="text" id="username" placeholder="Enter Username"><br>
+<button id="startBtn">Start</button>
+</div>
+<div id="screen2" style="display:none">
+<div id="playerName" style="margin-bottom: 1rem;"></div>
+<div class="jackpot-board">
+  <div class="reel" id="reel1">-</div>
+  <div class="reel" id="reel2">-</div>
+  <div class="reel" id="reel3">-</div>
+</div>
+<button id="runBtn">Run Jackpot</button>
+<div class="result" id="resultText"></div>
+<button id="changeUser">Change User</button>
+</div>
+</div>
+
+<audio id="spinSound" src="https://www.soundjay.com/misc/sounds/slot-machine-spin-01.mp3"></audio>
+<audio id="slowSound" src="https://www.soundjay.com/button/sounds/button-16.mp3"></audio>
+<audio id="winSound" src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3"></audio>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+const ITEMS = ['100 points','50 points','Good Luck','Chocolate','KitKat','Brownwile','Keychain'];
+const PRESET_COMBOS = [
+  ['100 points','50 points','Good Luck'],
+  ['50 points','Good Luck','Chocolate'],
+  ['50 points','Keychain','Good Luck'],
+  ['Good Luck','Chocolate','Good Luck'],
+  ['Good Luck','100 points','Good Luck'],
+  ['Chocolate','Good Luck','Chocolate'],
+  ['Keychain','Good Luck','Good Luck'],
+  ['50 points','50 points','50 points'],
+  ['Chocolate','Chocolate','Chocolate']
+];
+
+let playCounts = JSON.parse(localStorage.getItem('jackpot_play_counts') || '{}');
+let currentUser = '';
+let running = false;
+
+const screen1 = document.getElementById('screen1');
+const screen2 = document.getElementById('screen2');
+const startBtn = document.getElementById('startBtn');
+const usernameInput = document.getElementById('username');
+const playerNameEl = document.getElementById('playerName');
+const runBtn = document.getElementById('runBtn');
+const changeUserBtn = document.getElementById('changeUser');
+const resultText = document.getElementById('resultText');
+const reels = [document.getElementById('reel1'), document.getElementById('reel2'), document.getElementById('reel3')];
+const neonBg = document.getElementById('neon-bg');
+
+const spinSound = document.getElementById('spinSound');
+const slowSound = document.getElementById('slowSound');
+const winSound = document.getElementById('winSound');
+
+function saveCounts(){ localStorage.setItem('jackpot_play_counts', JSON.stringify(playCounts)); }
+function updatePlayerText() { playerNameEl.textContent = 'Player: ' + currentUser + ' (Plays: '+playCounts[currentUser]+')'; }
+
+startBtn.addEventListener('click', function(){
+  const name = usernameInput.value.trim();
+  if(!name){ alert('Enter username'); return; }
+  currentUser = name;
+  if(!playCounts[currentUser]) playCounts[currentUser] = 0;
+  saveCounts();
+  updatePlayerText();
+  screen1.style.display = 'none';
+  screen2.style.display = 'block';
+  neonBg.style.display = 'block';
+});
+
+changeUserBtn.addEventListener('click', function(){
+  screen1.style.display = 'block';
+  screen2.style.display = 'none';
+  resultText.textContent = '';
+  reels.forEach(r=>r.textContent='-');
+  usernameInput.value = '';
+  neonBg.style.display = 'none';
+});
+
+function getOutcome(user){
+  let prev = playCounts[user] || 0;
+  let next = prev + 1;
+  if(prev === 0) return PRESET_COMBOS[Math.floor(Math.random()*PRESET_COMBOS.length)];
+  if(next === 2) return ['50 points','Good Luck','Good Luck'];
+  if(next === 3 || next === 4) return ['Good Luck','Good Luck','Good Luck'];
+  if(next === 5) return ['Chocolate','50 points','100 points'];
+  return ['Good Luck','Good Luck','Good Luck'];
+}
+
+function spinReel(reel, finalValue, duration){
+  return new Promise(res => {
+    let interval = setInterval(()=>{ reel.textContent = ITEMS[Math.floor(Math.random()*ITEMS.length)]; }, 100);
+    setTimeout(()=>{ clearInterval(interval); reel.textContent = finalValue; res(); }, duration);
+  });
+}
+
+runBtn.addEventListener('click', async function(){
+  if(running) return;
+  running = true;
+  resultText.textContent = '';
+  spinSound.currentTime = 0; spinSound.play();
+  const outcome = getOutcome(currentUser);
+  await spinReel(reels[0], outcome[0], 5000);
+  slowSound.currentTime = 0; slowSound.play();
+  await spinReel(reels[1], outcome[1], 10000);
+  slowSound.currentTime = 0; slowSound.play();
+  await spinReel(reels[2], outcome[2], 20000);
+  winSound.currentTime = 0; winSound.play();
+  playCounts[currentUser] += 1;
+  saveCounts();
+  resultText.textContent = 'Result: ' + outcome.join(' + ') + ' | Play #' + playCounts[currentUser];
+  updatePlayerText();
+  running = false;
+});
+});
+</script>
+</body>
+</html>
